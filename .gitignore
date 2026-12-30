@@ -1,0 +1,8 @@
+node_modules/
+dist/
+*.keystore
+keystore.properties
+android/local.properties
+android/app/build/
+android/build/
+android/.gradle/

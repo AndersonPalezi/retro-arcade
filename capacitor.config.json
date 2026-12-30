@@ -1,0 +1,19 @@
+{
+  "appId": "com.anderson.retrostation",
+  "appName": "Retro Arcade",
+  "webDir": "www",
+  "backgroundColor": "#0d0a26",
+  "android": { "backgroundColor": "#0d0a26" },
+  "plugins": {
+    "SplashScreen": {
+      "launchShowDuration": 1800,
+      "launchAutoHide": true,
+      "backgroundColor": "#0d0a26",
+      "androidSplashResourceName": "splash",
+      "androidScaleType": "CENTER_CROP",
+      "showSpinner": false,
+      "splashFullScreen": true,
+      "splashImmersive": true
+    }
+  }
+}
