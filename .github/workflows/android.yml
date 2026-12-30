@@ -1,0 +1,44 @@
+name: Compilar APK Android
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - run: npm install
+      - run: npx cap sync android
+      - name: Preparar assinatura
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KS_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASS: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          if [ -n "$KEYSTORE_B64" ]; then
+            echo "$KEYSTORE_B64" | base64 -d > release.keystore
+            printf 'storeFile=../../release.keystore\nstorePassword=%s\nkeyAlias=%s\nkeyPassword=%s\n' "$KS_PASS" "$KEY_ALIAS" "$KEY_PASS" > keystore.properties
+          else
+            keytool -genkeypair -v -keystore release.keystore -alias retro -keyalg RSA -keysize 2048 -validity 10000 -storepass retro123 -keypass retro123 -dname "CN=A.P Studio Dev, O=Retro Arcade, C=BR"
+            printf 'storeFile=../../release.keystore\nstorePassword=retro123\nkeyAlias=retro\nkeyPassword=retro123\n' > keystore.properties
+          fi
+      - name: Compilar APK
+        working-directory: android
+        run: ./gradlew assembleRelease
+      - name: Renomear APK
+        run: cp android/app/build/outputs/apk/release/app-release.apk Retro-Arcade.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Retro-Arcade-Android
+          path: Retro-Arcade.apk
+          if-no-files-found: error

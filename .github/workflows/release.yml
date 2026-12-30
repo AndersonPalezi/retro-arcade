@@ -1,0 +1,63 @@
+name: Publicar versão (atualização automática)
+# Ao criar uma tag vX.Y.Z, compila Windows + Android e publica a Release
+# no GitHub. É essa Release que o app consulta para se atualizar sozinho:
+# o instalador .exe, o latest.yml e o .blockmap (Windows) e o .apk
+# (Android) precisam estar juntos nela.
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - run: npm install
+      # Publica .exe + latest.yml + .blockmap na Release da tag.
+      # O electron-updater dentro do app lê o latest.yml dessa Release.
+      - run: npm run release:win
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+  android:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - run: npm install
+      - run: npx cap sync android
+      - name: Preparar assinatura (sempre a mesma chave)
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KS_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASS: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          if [ -z "$KEYSTORE_B64" ]; then
+            echo "::error::Faltam os secrets da chave de assinatura. Sem a MESMA chave, o Android não instala a atualização por cima. Veja o README."
+            exit 1
+          fi
+          echo "$KEYSTORE_B64" | base64 -d > release.keystore
+          printf 'storeFile=../../release.keystore\nstorePassword=%s\nkeyAlias=%s\nkeyPassword=%s\n' "$KS_PASS" "$KEY_ALIAS" "$KEY_PASS" > keystore.properties
+      - name: Compilar APK
+        working-directory: android
+        run: ./gradlew assembleRelease
+      - name: Anexar APK na Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          cp android/app/build/outputs/apk/release/app-release.apk Retro-Arcade.apk
+          gh release upload "${{ github.ref_name }}" Retro-Arcade.apk --clobber || \
+          gh release create "${{ github.ref_name }}" Retro-Arcade.apk --title "Retro Arcade ${{ github.ref_name }}" --notes "Atualização automática: abra o app e ele avisa sozinho. Windows baixa e pede para reiniciar; Android baixa o APK e instala por cima, sem desinstalar."
